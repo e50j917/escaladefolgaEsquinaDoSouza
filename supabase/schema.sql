@@ -79,13 +79,18 @@ create table if not exists acessos (
   criado_em timestamptz not null default now()
 );
 alter table acessos enable row level security;
--- (sem políticas: a lista só é lida e alterada pelo painel do Supabase)
+-- Cada usuário logado só enxerga a própria linha; ninguém altera a lista pelo site
+-- (só pelo painel do Supabase).
+drop policy if exists "ver o proprio acesso" on acessos;
+create policy "ver o proprio acesso" on acessos for select to authenticated
+  using (email = lower(coalesce(auth.jwt() ->> 'email', '')));
 
+-- true se o usuário logado está na lista de acessos.
 create or replace function public.tem_acesso()
 returns boolean
 language sql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
   select exists (
