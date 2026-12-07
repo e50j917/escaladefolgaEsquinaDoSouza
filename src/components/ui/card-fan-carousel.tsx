@@ -7,7 +7,8 @@
 // - setas e bolinhas nas cores da identidade (--cor-principal), sem modo escuro;
 // - setas maiores para o toque e textos de acessibilidade em português;
 // - deslizar o dedo (ou arrastar o mouse) para o lado troca a carta do centro;
-// - tocar numa carta do lado gira o leque até ela, uma carta por vez.
+// - tocar numa carta do lado gira o leque até ela, uma carta por vez;
+// - tocar na carta do centro chama `onClick` da carta (se houver).
 // O tamanho das cartas fica em src/app/globals.css (.fan-layout e .fan-card).
 
 import { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
@@ -18,6 +19,7 @@ export interface CardItem {
   alt?: string;
   linkUrl?: string;
   content?: ReactNode;
+  onClick?: () => void; // ao tocar na carta do centro
 }
 
 interface SocialCardsProps {
@@ -176,7 +178,11 @@ export default function SocialCards({
       return;
     }
     const slot = getVisibleMap(centerIndex).get(indice);
-    if (!needsPagination || slot === undefined || slot === HALF) return;
+    if (slot === undefined) return;
+    if (!needsPagination || slot === HALF) {
+      cards[indice]?.onClick?.();
+      return;
+    }
     e.preventDefault();
     girar(slot > HALF ? "right" : "left", Math.abs(slot - HALF));
   };
