@@ -5,7 +5,7 @@ import { supabase, variaveisConfiguradas } from "@/lib/supabase";
 import { FUNCOES_PADRAO, type Configuracao, type Escala, type Funcionario, type Horario, type Regra, type Turno } from "@/lib/tipos";
 import { conferirSemana, lerConfigRegras, periodoParaConferir } from "@/lib/regras";
 import { faixa } from "@/lib/horarios";
-import { restaurante } from "@/config/restaurante";
+import { restaurante, turnoExisteNoDia } from "@/config/restaurante";
 import {
   DIAS_SEMANA,
   diaMes,
@@ -221,6 +221,7 @@ function GradeDaSemana({ hoje, diaFoco }: { hoje: string; diaFoco: string | null
   /** Texto do horário do turno na grade. */
   function horarioDoTurno(t: Turno): string {
     if (t.nome === restaurante.turnoAlmocoExtra) return restaurante.horarioAlmocoExtra;
+    if (t.nome === restaurante.turnoIntermediario) return restaurante.horarioIntermediario;
     if (t.nome === restaurante.turnoExpediente) return "horário de cada um";
     return `${horaCurta(t.hora_inicio)}–${horaCurta(t.hora_fim)}`;
   }
@@ -326,6 +327,20 @@ function GradeDaSemana({ hoje, diaFoco }: { hoje: string; diaFoco: string | null
                 {dias.map((d) => {
                   const lista = escaladosNa(d, t.id);
                   const avisos = alertasDaCelula(d, t.id);
+                  // Turno que não existe neste dia (ex.: Almoço extra no sábado): quadro apagado.
+                  // Se alguém já estiver escalado, continua aberto para poder tirar.
+                  if (!turnoExisteNoDia(t.nome, paraData(d).getDay()) && lista.length === 0) {
+                    return (
+                      <td
+                        key={d}
+                        className={`border-b border-neutral-200 p-1 align-top ${d === diaFoco ? "dia-em-foco" : ""}`}
+                      >
+                        <div className="flex min-h-[88px] w-full items-center justify-center rounded-lg text-xs text-neutral-400">
+                          não tem
+                        </div>
+                      </td>
+                    );
+                  }
                   const corFundo =
                     avisos.length > 0
                       ? "bg-red-100 ring-2 ring-red-400"

@@ -5,7 +5,7 @@
 
 import type { Configuracao, Escala, Funcionario, Horario, Regra, Turno } from "./tipos";
 import { MESES_CURTO, paraData, paraISO, rotuloDia, somarDias } from "./datas";
-import { restaurante } from "@/config/restaurante";
+import { restaurante, turnoExisteNoDia } from "@/config/restaurante";
 
 export type ConfigRegras = {
   folgasMinimas: number; // folgas por semana (0 = regra desligada)
@@ -26,7 +26,14 @@ export function lerConfigRegras(configs: Configuracao[]): ConfigRegras {
 }
 
 export type Alerta = {
-  tipo: "minimo" | "folga" | "fechar-abrir" | "domingo" | "dobradinha" | "folga-segunda";
+  tipo:
+    | "minimo"
+    | "folga"
+    | "fechar-abrir"
+    | "domingo"
+    | "dobradinha"
+    | "folga-segunda"
+    | "duplicado";
   texto: string; // frase completa, para a lista do resumo
   textoCurto: string; // aviso curto, dentro da célula
   celulas: { data: string; turnoId: string }[]; // células que ficam vermelhas
@@ -88,13 +95,23 @@ export function conferirSemana(dados: {
       .map((e) => ({ data, turnoId: e.turno_id }));
   const turnoPorNome = (nome: string) => turnos.find((t) => t.nome === nome);
 
-  // 1. Mínimo de pessoas por turno e função
+  // 1. Mínimo de pessoas por turno e função.
+  //    Quem está num turno que "conta nos mínimos" deste (ex.: Intermediário) também soma.
+  const turnosQueSomamEm = (nomeTurno: string) =>
+    turnos.filter((t) => restaurante.contaNosMinimosDe[t.nome]?.includes(nomeTurno));
   for (const data of dias) {
     for (const turno of turnos) {
+      if (!turnoExisteNoDia(turno.nome, paraData(data).getDay())) continue;
       const minimos = minimosDoTurno(regras, turno.id, paraData(data).getDay());
-      const lista = escalados(data, turno.id);
+      if (minimos.size === 0) continue;
+      // Cada pessoa conta uma vez, mesmo que esteja em dois turnos que somam.
+      const pessoas = new Set(
+        [turno, ...turnosQueSomamEm(turno.nome)].flatMap((t) =>
+          escalados(data, t.id).map((e) => e.funcionario_id),
+        ),
+      );
       for (const [funcao, minimo] of minimos) {
-        const tem = lista.filter((e) => porId.get(e.funcionario_id)?.funcao === funcao).length;
+        const tem = [...pessoas].filter((id) => porId.get(id)?.funcao === funcao).length;
         if (tem < minimo) {
           const falta = minimo - tem;
           alertas.push({
@@ -157,6 +174,30 @@ export function conferirSemana(dados: {
             { data: dia, turnoId: fecha.id },
             { data: seguinte, turnoId: abre.id },
           ].filter((c) => naSemana.has(c.data)),
+          funcionarioId: e.funcionario_id,
+        });
+      }
+    }
+  }
+
+  // 3b. Turno duplicado: a mesma pessoa em dois turnos que se sobrepõem no mesmo dia.
+  for (const [nomeA, nomeB] of restaurante.turnosQueNaoCombinam) {
+    const a = turnoPorNome(nomeA);
+    const b = turnoPorNome(nomeB);
+    if (!a || !b) continue;
+    for (const data of dias) {
+      const emB = new Set(escalados(data, b.id).map((e) => e.funcionario_id));
+      for (const e of escalados(data, a.id)) {
+        if (!emB.has(e.funcionario_id)) continue;
+        const nome = porId.get(e.funcionario_id)?.nome ?? "?";
+        alertas.push({
+          tipo: "duplicado",
+          texto: `${nome} está no ${a.nome} e no ${b.nome} em ${rotuloDia(data)} (horários se sobrepõem)`,
+          textoCurto: `${primeiroNome(nome)} em 2 turnos`,
+          celulas: [
+            { data, turnoId: a.id },
+            { data, turnoId: b.id },
+          ],
           funcionarioId: e.funcionario_id,
         });
       }
