@@ -29,7 +29,9 @@ sem formação técnica, com ajuda da IA. Leia este arquivo antes de qualquer ta
 7. Toda integração externa fica em `src/lib/integracoes/`, um arquivo por serviço, devolvendo
    sempre o formato interno do sistema (veja `src/lib/tipos.ts`). Trocar de fornecedor deve
    mexer só nesse arquivo.
-8. Cada tela nova entra no menu (`src/config/menu.ts`) e funciona sem login (o login é um passo futuro).
+8. Cada tela nova entra no menu (`src/config/menu.ts`) e fica atrás do login (`src/lib/sessao.tsx`).
+   No banco, toda tabela nova precisa de RLS com a política "equipe autorizada" (veja `supabase/schema.sql`):
+   só usuários logados cujo e-mail está na tabela `acessos` leem e gravam.
 9. Mantenha o que já funciona. Mudanças pequenas e verificáveis; rode `npm run build` antes do commit.
 10. Ao terminar, faça commit com mensagem curta em português e push direto para a branch `main`
     (`git push origin HEAD:main`). Não abra pull request: a Vercel publica o que está na `main`.

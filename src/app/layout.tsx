@@ -3,6 +3,7 @@ import { Zilla_Slab } from "next/font/google";
 import "./globals.css";
 import { identidade } from "@/config/identidade";
 import { Cabecalho } from "@/components/Cabecalho";
+import { ProtecaoLogin, ProvedorSessao } from "@/lib/sessao";
 
 // Letra "de placa" para o nome e os títulos (estilo rústico de bar).
 const fonteTitulo = Zilla_Slab({
@@ -33,8 +34,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="pt-BR" className={`h-full antialiased ${fonteTitulo.variable}`} style={estilo}>
       <body className="flex min-h-full flex-col">
-        <Cabecalho />
-        <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-5">{children}</main>
+        <ProvedorSessao>
+          <Cabecalho />
+          <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-5">
+            <ProtecaoLogin>{children}</ProtecaoLogin>
+          </main>
+        </ProvedorSessao>
         <footer className="px-4 py-6 text-center text-xs text-neutral-500">
           {identidade.nome} · sistema de escala
         </footer>

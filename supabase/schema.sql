@@ -70,9 +70,32 @@ create table if not exists configuracoes (
 );
 
 -- ---------------------------------------------------------------------
--- Acesso: liberado para a chave pública (anon). O app ainda não tem login.
--- Quando adicionar login, troque estas políticas por regras por usuário.
+-- Acesso: só usuários logados cujo e-mail está na tabela `acessos`.
+-- Para liberar alguém: crie o usuário em Authentication > Users e rode
+--   insert into acessos (email) values ('email.da.pessoa@exemplo.com');
 -- ---------------------------------------------------------------------
+create table if not exists acessos (
+  email text primary key check (email = lower(email)),
+  criado_em timestamptz not null default now()
+);
+alter table acessos enable row level security;
+-- (sem políticas: a lista só é lida e alterada pelo painel do Supabase)
+
+create or replace function public.tem_acesso()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.acessos a
+    where a.email = lower(coalesce(auth.jwt() ->> 'email', ''))
+  );
+$$;
+revoke all on function public.tem_acesso() from public, anon;
+grant execute on function public.tem_acesso() to authenticated;
+
 alter table funcionarios enable row level security;
 alter table turnos enable row level security;
 alter table escalas enable row level security;
@@ -86,13 +109,25 @@ drop policy if exists "acesso aberto" on escalas;
 drop policy if exists "acesso aberto" on regras;
 drop policy if exists "acesso aberto" on configuracoes;
 drop policy if exists "acesso aberto" on horarios;
+drop policy if exists "equipe autorizada" on funcionarios;
+drop policy if exists "equipe autorizada" on turnos;
+drop policy if exists "equipe autorizada" on escalas;
+drop policy if exists "equipe autorizada" on regras;
+drop policy if exists "equipe autorizada" on configuracoes;
+drop policy if exists "equipe autorizada" on horarios;
 
-create policy "acesso aberto" on funcionarios for all using (true) with check (true);
-create policy "acesso aberto" on turnos for all using (true) with check (true);
-create policy "acesso aberto" on escalas for all using (true) with check (true);
-create policy "acesso aberto" on regras for all using (true) with check (true);
-create policy "acesso aberto" on configuracoes for all using (true) with check (true);
-create policy "acesso aberto" on horarios for all using (true) with check (true);
+create policy "equipe autorizada" on funcionarios for all to authenticated
+  using ((select public.tem_acesso())) with check ((select public.tem_acesso()));
+create policy "equipe autorizada" on turnos for all to authenticated
+  using ((select public.tem_acesso())) with check ((select public.tem_acesso()));
+create policy "equipe autorizada" on escalas for all to authenticated
+  using ((select public.tem_acesso())) with check ((select public.tem_acesso()));
+create policy "equipe autorizada" on regras for all to authenticated
+  using ((select public.tem_acesso())) with check ((select public.tem_acesso()));
+create policy "equipe autorizada" on configuracoes for all to authenticated
+  using ((select public.tem_acesso())) with check ((select public.tem_acesso()));
+create policy "equipe autorizada" on horarios for all to authenticated
+  using ((select public.tem_acesso())) with check ((select public.tem_acesso()));
 
 -- ---------------------------------------------------------------------
 -- Dados de exemplo (restaurante fictício Vila Tempero)

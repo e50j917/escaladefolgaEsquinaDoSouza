@@ -5,14 +5,26 @@ import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { identidade } from "@/config/identidade";
 import { menu } from "@/config/menu";
+import { useSessao } from "@/lib/sessao";
 
 // Cabeçalho com parede de tijolos (classe .cabecalho-tijolos em globals.css),
 // logo e nome centralizados. Sobe junto com a página ao rolar.
 export function Cabecalho() {
   const caminho = usePathname();
+  const { estado, sair } = useSessao();
+  const logado = estado.tipo === "dentro";
   return (
     <header className="cabecalho-tijolos text-white">
-      <div className="mx-auto flex max-w-3xl flex-col items-center gap-1.5 px-4 pt-3.5 pb-2.5">
+      <div className="relative mx-auto flex max-w-3xl flex-col items-center gap-1.5 px-4 pt-3.5 pb-2.5">
+        {logado && estado.email && (
+          <button
+            onClick={sair}
+            className="absolute top-3 right-3 rounded-lg border border-white/40 bg-[rgba(63,15,24,0.88)] px-3 py-2 text-sm font-semibold hover:bg-[rgba(63,15,24,1)]"
+            title={`Sair (${estado.email})`}
+          >
+            Sair
+          </button>
+        )}
         {identidade.logo ? (
           <Image
             src={identidade.logo}
@@ -27,6 +39,7 @@ export function Cabecalho() {
           {identidade.nome}
         </span>
       </div>
+      {logado && (
       <nav className="mx-auto flex max-w-3xl justify-[safe_center] gap-1 overflow-x-auto px-2 pb-2.5">
         {menu.map((item) => {
           const ativo = caminho === item.href;
@@ -45,6 +58,7 @@ export function Cabecalho() {
           );
         })}
       </nav>
+      )}
     </header>
   );
 }
