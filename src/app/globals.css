@@ -102,6 +102,11 @@ h1 {
   text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
 }
 
+/* Dia escolhido no Início ("Montar escala deste dia"): contorno mostarda. */
+.dia-em-foco {
+  box-shadow: inset 0 0 0 3px var(--cor-destaque);
+}
+
 /* Destaque do dia de hoje na grade da escala (mostarda suave). */
 .destaque-hoje {
   background-color: color-mix(in srgb, var(--cor-destaque) 22%, white);

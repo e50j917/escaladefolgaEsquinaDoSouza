@@ -4,6 +4,7 @@
 // Abre ao tocar na carta do centro do leque (Início).
 
 import { useEffect } from "react";
+import Link from "next/link";
 import { DIAS_SEMANA, DIAS_SEMANA_CURTO, MESES_CURTO, diaMes, paraData } from "@/lib/datas";
 import { FUNCOES_PADRAO, type Escala, type Funcionario, type Turno } from "@/lib/tipos";
 import type { FolgasDoDia } from "@/lib/folgas";
@@ -112,9 +113,12 @@ export function DetalheDoDia({ dia, ehHoje, funcionarios, escalas, turnos, aoFec
             )}
           </h2>
           {!dia.escalaFeita ? (
-            <p className="cartao text-neutral-600 italic">
-              Escala ainda não feita para este dia. Monte em &quot;Escala da semana&quot;.
-            </p>
+            <div className="cartao space-y-3">
+              <p className="text-neutral-600 italic">Escala ainda não feita para este dia.</p>
+              <Link href={`/escala?dia=${dia.data}`} className="botao w-full py-4 text-lg">
+                Montar escala deste dia
+              </Link>
+            </div>
           ) : dia.folgas.length === 0 ? (
             <p className="cartao text-neutral-600 italic">Ninguém de folga.</p>
           ) : (
@@ -169,10 +173,13 @@ export function DetalheDoDia({ dia, ehHoje, funcionarios, escalas, turnos, aoFec
                 </div>
               );
             })}
+            <Link href={`/escala?dia=${dia.data}`} className="botao-secundario w-full">
+              Editar escala deste dia
+            </Link>
           </section>
         )}
 
-        <button className="botao w-full py-4 text-lg" onClick={aoFechar}>
+        <button className="botao-secundario w-full py-4 text-lg" onClick={aoFechar}>
           Fechar
         </button>
       </div>

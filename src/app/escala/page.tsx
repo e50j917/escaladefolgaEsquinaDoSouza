@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase, variaveisConfiguradas } from "@/lib/supabase";
 import { FUNCOES_PADRAO, type Configuracao, type Escala, type Funcionario, type Horario, type Regra, type Turno } from "@/lib/tipos";
 import { conferirSemana, lerConfigRegras, periodoParaConferir } from "@/lib/regras";
@@ -22,18 +22,26 @@ type CelulaAberta = { data: string; turno: Turno };
 
 // A data de hoje é lida só no celular/navegador, depois de abrir a página.
 // Se fosse lida no servidor, valeria a data da publicação no site.
+// Aceita /escala?dia=AAAA-MM-DD (atalho "Montar escala deste dia" do Início):
+// abre na semana desse dia, com a coluna dele destacada.
 export default function EscalaDaSemana() {
-  const [hoje, setHoje] = useState<string | null>(null);
+  const [datas, setDatas] = useState<{ hoje: string; diaFoco: string | null } | null>(null);
   useEffect(() => {
+    const dia = new URLSearchParams(window.location.search).get("dia");
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setHoje(hojeISO());
+    setDatas({
+      hoje: hojeISO(),
+      diaFoco: dia && /^\d{4}-\d{2}-\d{2}$/.test(dia) ? dia : null,
+    });
   }, []);
-  if (!hoje) return <p className="text-neutral-600">Carregando...</p>;
-  return <GradeDaSemana hoje={hoje} />;
+  if (!datas) return <p className="text-neutral-600">Carregando...</p>;
+  return <GradeDaSemana hoje={datas.hoje} diaFoco={datas.diaFoco} />;
 }
 
-function GradeDaSemana({ hoje }: { hoje: string }) {
-  const [segunda, setSegunda] = useState(() => inicioDaSemana(hoje));
+function GradeDaSemana({ hoje, diaFoco }: { hoje: string; diaFoco: string | null }) {
+  const [segunda, setSegunda] = useState(() => inicioDaSemana(diaFoco ?? hoje));
+  const gradeRef = useRef<HTMLDivElement>(null);
+  const jaRolouParaOFoco = useRef(false);
   const [turnos, setTurnos] = useState<Turno[]>([]);
   const [funcionarios, setFuncionarios] = useState<Funcionario[]>([]);
   const [escalas, setEscalas] = useState<Escala[]>([]);
@@ -199,6 +207,17 @@ function GradeDaSemana({ hoje }: { hoje: string }) {
       : candidatos;
   const escondidos = candidatos.length - listaModal.length;
 
+  // Atalho do Início: rola a grade até o dia em destaque (uma vez, depois de carregar).
+  useEffect(() => {
+    if (!diaFoco || jaRolouParaOFoco.current || carregando || turnos.length === 0) return;
+    const grade = gradeRef.current;
+    const coluna = grade?.querySelector<HTMLElement>(`th[data-dia="${diaFoco}"]`);
+    if (!grade || !coluna) return;
+    jaRolouParaOFoco.current = true;
+    grade.scrollTo({ left: coluna.offsetLeft - 90, behavior: "smooth" });
+    grade.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [diaFoco, carregando, turnos]);
+
   /** Texto do horário do turno na grade. */
   function horarioDoTurno(t: Turno): string {
     if (t.nome === restaurante.turnoAlmocoExtra) return restaurante.horarioAlmocoExtra;
@@ -266,7 +285,16 @@ function GradeDaSemana({ hoje }: { hoje: string }) {
         Toque em um quadro para escolher quem trabalha. Arraste para o lado para ver todos os dias.
       </p>
 
-      <div className={`overflow-x-auto rounded-2xl border border-neutral-200 bg-white shadow-sm ${carregando ? "opacity-60" : ""}`}>
+      {diaFoco && dias.includes(diaFoco) && (
+        <p className="cartao dia-em-foco font-semibold">
+          📍 Dia em destaque: {DIAS_SEMANA[paraData(diaFoco).getDay()]} {diaMes(diaFoco)}
+        </p>
+      )}
+
+      <div
+        ref={gradeRef}
+        className={`overflow-x-auto rounded-2xl border border-neutral-200 bg-white shadow-sm ${carregando ? "opacity-60" : ""}`}
+      >
         <table className="w-full border-collapse text-sm">
           <thead>
             <tr>
@@ -276,9 +304,10 @@ function GradeDaSemana({ hoje }: { hoje: string }) {
               {dias.map((d) => (
                 <th
                   key={d}
+                  data-dia={d}
                   className={`min-w-[110px] border-b border-neutral-200 p-2 text-center ${
                     d === hoje ? "destaque-hoje" : ""
-                  }`}
+                  } ${d === diaFoco ? "dia-em-foco" : ""}`}
                 >
                   {rotuloDia(d)}
                 </th>
@@ -304,7 +333,10 @@ function GradeDaSemana({ hoje }: { hoje: string }) {
                         ? "destaque-hoje"
                         : "bg-neutral-50";
                   return (
-                    <td key={d} className="border-b border-neutral-200 p-1 align-top">
+                    <td
+                      key={d}
+                      className={`border-b border-neutral-200 p-1 align-top ${d === diaFoco ? "dia-em-foco" : ""}`}
+                    >
                       <button
                         className={`flex min-h-[88px] w-full flex-col items-start gap-1 rounded-lg p-2 text-left active:opacity-80 ${corFundo}`}
                         onClick={() => {
