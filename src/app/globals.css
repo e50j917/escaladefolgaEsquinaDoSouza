@@ -112,6 +112,10 @@ h1 {
    Margens negativas (e não transform) porque a animação controla o transform. */
 .fan-layout {
   height: min(25rem, 70vh);
+  /* Rolar para cima/baixo fica com o navegador; deslizar para o lado troca o dia. */
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .fan-card {
   position: absolute;

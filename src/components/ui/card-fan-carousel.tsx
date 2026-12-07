@@ -5,7 +5,9 @@
 // - a carta pode receber um conteúdo próprio (`content`) em vez de uma foto;
 // - `initialIndex` escolhe a carta que começa no centro (padrão: a 4ª, como antes);
 // - setas e bolinhas nas cores da identidade (--cor-principal), sem modo escuro;
-// - setas maiores para o toque e textos de acessibilidade em português.
+// - setas maiores para o toque e textos de acessibilidade em português;
+// - deslizar o dedo (ou arrastar o mouse) para o lado troca a carta do centro;
+// - tocar numa carta do lado gira o leque até ela, uma carta por vez.
 // O tamanho das cartas fica em src/app/globals.css (.fan-layout e .fan-card).
 
 import { useState, useEffect, useRef, useCallback, type ReactNode } from "react";
@@ -92,6 +94,14 @@ export default function SocialCards({
   const hasEntered = useRef(false);
   const directionRef = useRef<"left" | "right" | null>(null);
   const prevVisible = useRef<Set<number>>(new Set());
+  // Passos que ainda faltam girar (ex.: tocou numa carta a 2 de distância do centro).
+  const passosPendentes = useRef<{ direcao: "left" | "right"; quantidade: number }>({
+    direcao: "right",
+    quantidade: 0,
+  });
+  // Deslizar: onde o dedo encostou e se ele andou (para não tratar arrasto como toque).
+  const inicioToque = useRef<{ x: number; y: number } | null>(null);
+  const arrastou = useRef(false);
 
   const totalCards = cards.length;
   const needsPagination = totalCards > MAX_VISIBLE;
@@ -122,6 +132,55 @@ export default function SocialCards({
     );
   }, [totalCards, needsPagination]);
 
+  /** Gira o leque `quantidade` cartas; se estiver animando, guarda para depois. */
+  const girar = useCallback((direcao: "left" | "right", quantidade: number) => {
+    if (!needsPagination || quantidade <= 0) return;
+    const pendentes = passosPendentes.current;
+    if (isAnimating.current) {
+      passosPendentes.current =
+        pendentes.direcao === direcao && pendentes.quantidade > 0
+          ? { direcao, quantidade: pendentes.quantidade + quantidade }
+          : { direcao, quantidade };
+      return;
+    }
+    passosPendentes.current = { direcao, quantidade: quantidade - 1 };
+    cycle(direcao);
+  }, [cycle, needsPagination]);
+
+  // Deslizar: distância mínima para o lado, e mais para o lado do que para cima/baixo.
+  const DESLIZE_MINIMO = 40;
+  const aoEncostar = (e: React.PointerEvent) => {
+    inicioToque.current = { x: e.clientX, y: e.clientY };
+    arrastou.current = false;
+  };
+  const aoMover = (e: React.PointerEvent) => {
+    const inicio = inicioToque.current;
+    if (inicio && Math.abs(e.clientX - inicio.x) > 10) arrastou.current = true;
+  };
+  const aoSoltar = (e: React.PointerEvent) => {
+    const inicio = inicioToque.current;
+    inicioToque.current = null;
+    if (!inicio) return;
+    const dx = e.clientX - inicio.x;
+    const dy = e.clientY - inicio.y;
+    if (Math.abs(dx) >= DESLIZE_MINIMO && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      // Dedo para a esquerda = próxima carta (como passar fotos).
+      girar(dx < 0 ? "right" : "left", 1);
+    }
+  };
+
+  /** Toque numa carta do lado: gira até ela. Na carta do centro, segue o link (se houver). */
+  const aoTocarNaCarta = (e: React.MouseEvent, indice: number) => {
+    if (arrastou.current) {
+      e.preventDefault();
+      return;
+    }
+    const slot = getVisibleMap(centerIndex).get(indice);
+    if (!needsPagination || slot === undefined || slot === HALF) return;
+    e.preventDefault();
+    girar(slot > HALF ? "right" : "left", Math.abs(slot - HALF));
+  };
+
   useEffect(() => {
     const container = containerRef.current;
     if (!container || !totalCards) return;
@@ -146,6 +205,12 @@ export default function SocialCards({
       if (++completedCount >= visibleCount) {
         isAnimating.current = false;
         if (isFirstMount) hasEntered.current = true;
+        // Ainda faltam passos (toque numa carta distante ou deslizes seguidos).
+        const pendentes = passosPendentes.current;
+        if (pendentes.quantidade > 0) {
+          passosPendentes.current = { ...pendentes, quantidade: pendentes.quantidade - 1 };
+          setTimeout(() => cycle(pendentes.direcao), 0);
+        }
       }
     };
 
@@ -268,7 +333,7 @@ export default function SocialCards({
       window.removeEventListener("resize", onResize);
       if (leaveTimer) clearTimeout(leaveTimer);
     };
-  }, [centerIndex, totalCards, getVisibleMap, needsPagination]);
+  }, [centerIndex, totalCards, getVisibleMap, needsPagination, cycle]);
 
   if (!totalCards) return null;
 
@@ -281,7 +346,14 @@ export default function SocialCards({
   return (
     <section className="flex flex-col items-center w-full py-4 lg:py-8 px-4 md:px-8 relative z-20">
       <div className="flex items-center justify-center w-full max-w-[90rem]">
-        <div ref={containerRef} className="fan-layout flex relative justify-center items-center w-full max-w-[80rem]">
+        <div
+          ref={containerRef}
+          className="fan-layout flex relative justify-center items-center w-full max-w-[80rem]"
+          onPointerDown={aoEncostar}
+          onPointerMove={aoMover}
+          onPointerUp={aoSoltar}
+          onPointerCancel={() => (inicioToque.current = null)}
+        >
           {cards.map((card, index) => {
             const inner = card.content ? (
               // Sem overflow-hidden: o conteúdo cuida das próprias bordas e a sombra não é cortada.
@@ -293,9 +365,9 @@ export default function SocialCards({
               </div>
             );
             return card.linkUrl ? (
-              <a key={index} href={card.linkUrl} target={card.linkUrl.startsWith("http") ? "_blank" : "_self"} rel="noopener noreferrer" className="fan-card block cursor-pointer" aria-label={card.alt}>{inner}</a>
+              <a key={index} href={card.linkUrl} target={card.linkUrl.startsWith("http") ? "_blank" : "_self"} rel="noopener noreferrer" className="fan-card block cursor-pointer" aria-label={card.alt} onClick={(e) => aoTocarNaCarta(e, index)}>{inner}</a>
             ) : (
-              <div key={index} className="fan-card" aria-label={card.alt}>{inner}</div>
+              <div key={index} className="fan-card cursor-pointer" aria-label={card.alt} onClick={(e) => aoTocarNaCarta(e, index)}>{inner}</div>
             );
           })}
         </div>
